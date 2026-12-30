@@ -1,0 +1,19 @@
+[project]
+name = "quarto-post-template"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Abhijit Chowdhary", email = "abhijit9331@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "quarto-cli>=1.11.10",
+]
+
+[project.scripts]
+quarto-post-template = "quarto_post_template:main"
+
+[build-system]
+requires = ["uv_build>=0.13.6,<0.14.0"]
+build-backend = "uv_build"
