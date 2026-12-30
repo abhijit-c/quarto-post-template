@@ -226,6 +226,4 @@ __marimo__/
 /_site/
 /.quarto/
 *_files/
-
-
 **/*.quarto_ipynb

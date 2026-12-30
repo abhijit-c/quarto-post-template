@@ -7,8 +7,10 @@ website:
   page-footer:
     center: "Built with [Quarto](https://quarto.org/)"
 
-execute:
-  freeze: auto
+# Optional: uncomment to cache cell outputs in _freeze/ for slow computations.
+# Note: freeze: auto only tracks changes in index.qmd, not imported files in src/.
+# execute:
+#   freeze: auto
 
 jupyter: python3
 
