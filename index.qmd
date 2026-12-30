@@ -1,0 +1,623 @@
+---
+title: "The Fast Inverse Square Root"
+subtitle: "Bit-Level Logarithms, `0x5f3759df`, and Quadratic Convergence of Newton's Method"
+author: "Your Name"
+date: last-modified
+bibliography: references.bib
+abstract: |
+  Computing $1/\sqrt{x}$ quickly was a core bottleneck in 1990s 3D graphics engines, where
+  millions of surface normals had to be normalized every second. The famous *Quake III Arena*
+  algorithm solves this in two stages: a single integer subtraction on IEEE-754 floating-point
+  bits that approximates $\log_2(x)$, followed by one division-free Newton--Raphson step.
+  In this post we derive the magic constant `0x5f3759df`, prove quadratic convergence of the
+  Newton refinement, and verify both empirically using our Python package in `src/`.
+---
+
+## Motivation
+
+In 3D rendering, normalizing a vector $\mathbf{v} \in \mathbb{R}^3$ requires dividing by its
+Euclidean norm—equivalently, multiplying each component by the inverse square root
+$x^{-1/2} = (\|\mathbf{v}\|_2^2)^{-1/2}$. Before dedicated hardware instructions such as
+`rsqrtss`, floating-point square root and division were tens of times slower than addition
+and multiplication.
+
+The *Quake III Arena* engine [@quake3source] sidestepped both operations with a legendary
+routine whose core reduces to two lines of arithmetic:
+
+```c
+float Q_rsqrt(float number) {
+    uint32_t i;
+    float x2 = number * 0.5f, y = number;
+    memcpy(&i, &y, sizeof(i));              // reinterpret float32 bits as uint32
+    i = 0x5f3759df - (i >> 1);              // bit-level initial guess
+    memcpy(&y, &i, sizeof(y));              // reinterpret uint32 bits as float32
+    y = y * (1.5f - (x2 * y * y));          // one Newton-Raphson iteration
+    return y;
+}
+```
+
+At first glance `0x5f3759df - (i >> 1)` looks like dark magic. In fact, it is a clean
+piece of numerical analysis [@lomont2003fast]. Let us unpack both stages—the bit-level
+logarithm approximation and the Newton refinement—and prove why a single iteration suffices.
+
+## Derivation of the Bit-Level Initial Guess
+
+### IEEE-754 Bits as an Approximate Logarithm
+
+A positive normal single-precision (`float32`) number $x > 0$ [@ieee754] is stored across
+32 bits as a sign bit $S = 0$, an 8-bit biased exponent $E \in \{1, \dots, 254\}$ (with bias
+$B = 127$), and a 23-bit mantissa $M \in \{0, \dots, 2^{23} - 1\}$. Setting $L = 2^{23}$ and
+$m = M / L \in [0, 1)$, its numerical value is
+$$
+x = (1 + m) \cdot 2^{E - B},
+$$ {#eq-ieee-value}
+while reinterpreting the exact same 32 bits as an unsigned integer yields
+$$
+I_x = L \cdot E + M = L (E + m).
+$$ {#eq-ieee-int}
+
+Taking the base-2 logarithm of @eq-ieee-value gives
+$$
+\log_2(x) = E - B + \log_2(1 + m).
+$$
+Notice that on $m \in [0, 1)$, the concave curve $\log_2(1 + m)$ agrees with the line $m$ at
+both endpoints ($m = 0$ and $m = 1$) and never deviates from it by more than $0.0861$.
+Shifting the line upward by a small constant $\sigma \in (0, 1)$ cuts the worst-case error in
+half:
+$$
+\log_2(1 + m) \approx m + \sigma.
+$$ {#eq-log-approx}
+Substituting @eq-log-approx and @eq-ieee-int into $\log_2(x)$ reveals the key insight:
+$$
+\log_2(x) \approx E + m + \sigma - B = \frac{I_x}{L} + \sigma - B.
+$$ {#eq-bits-as-log}
+Reinterpreting a `float32` as a `uint32` literally computes an affine approximation to
+$\log_2(x)$!
+
+### Solving for the Magic Constant
+
+We seek $y = x^{-1/2}$, which in log-space is simply $\log_2(y) = -\frac{1}{2}\log_2(x)$.
+Applying @eq-bits-as-log to both $x$ and $y$:
+$$
+\frac{I_y}{L} + \sigma - B \approx -\frac{1}{2}\left(\frac{I_x}{L} + \sigma - B\right).
+$$
+Solving for the integer representation $I_y$ gives
+$$
+I_y \approx \underbrace{\frac{3}{2} L (B - \sigma)}_{R} - \frac{1}{2} I_x.
+$$ {#eq-magic-formula}
+Division of a nonnegative integer by $2$ is a single right bit-shift (`I_x >> 1`), and the
+constant term $R = \lfloor \frac{3}{2} L (B - \sigma) \rfloor$ depends only on $\sigma$.
+Using our package helper `sigma_from_magic` from `src/post/fast_inv_sqrt.py`,
+we can inspect the exact $\sigma$ implied by Quake III's constant and visualize the
+approximation in @fig-derivation.
+
+```{python}
+#| label: fig-derivation
+#| fig-cap: "Derivation of the bit-hack initial guess. **Left:** Linear approximation $\\log_2(1+m) \\approx m + \\sigma$ on $[0, 1)$; shifting by Quake III's $\\sigma \\approx 0.04505$ nearly halves the worst-case error compared to $\\sigma = 0$. **Right:** Reinterpreting IEEE-754 `float32` bits as an integer produces a piecewise-linear approximation to $\\log_2(x)$ across powers of two."
+#| code-fold: true
+
+import matplotlib.pyplot as plt
+import numpy as np
+
+from post import (
+    MAGIC_QUAKE,
+    float32_to_uint32,
+    sigma_from_magic,
+)
+
+sigma_q = sigma_from_magic(MAGIC_QUAKE)
+m = np.linspace(0.0, 1.0, 400)
+exact_log = np.log2(1.0 + m)
+approx_0 = m
+approx_q = m + sigma_q
+
+x_grid = np.geomspace(0.25, 16.0, 500, dtype=np.float32)
+ix = float32_to_uint32(x_grid).astype(np.float64)
+bit_log = ix / (2**23) - 127.0 + sigma_q
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4.0), dpi=150)
+
+# Panel 1: log2(1 + m) vs m + sigma
+ax1.plot(m, exact_log, color="#1f77b4", lw=2.2, label=r"$\log_2(1 + m)$")
+ax1.plot(m, approx_0, color="#7f7f7f", lw=1.4, ls="--", label=r"$m$ ($\sigma = 0$)")
+ax1.plot(
+    m,
+    approx_q,
+    color="#d62728",
+    lw=1.8,
+    label=rf"$m + \sigma$ ($\sigma \approx {sigma_q:.5f}$)",
+)
+ax1.fill_between(
+    m,
+    exact_log,
+    approx_q,
+    color="#d62728",
+    alpha=0.14,
+    label="Approximation residual",
+)
+ax1.set_xlabel(r"Mantissa fraction $m \in [0, 1)$")
+ax1.set_ylabel("Value")
+ax1.set_title(r"Piecewise Linearization of $\log_2(1 + m)$")
+ax1.legend(frameon=False, fontsize=8.5, loc="upper left")
+ax1.grid(True, alpha=0.25)
+
+# Panel 2: Bit reinterpretation as log2(x)
+ax2.plot(x_grid, np.log2(x_grid), color="#1f77b4", lw=2.2, label=r"True $\log_2(x)$")
+ax2.plot(
+    x_grid,
+    bit_log,
+    color="#d62728",
+    lw=1.6,
+    ls="--",
+    label=r"$I_x / 2^{23} - 127 + \sigma$",
+)
+for p in [0.25, 0.5, 1, 2, 4, 8, 16]:
+    ax2.axvline(p, color="#aaaaaa", lw=0.7, ls=":")
+ax2.set_xscale("log", base=2)
+ax2.set_xticks([0.25, 0.5, 1, 2, 4, 8, 16])
+ax2.set_xticklabels(["1/4", "1/2", "1", "2", "4", "8", "16"])
+ax2.set_xlabel(r"$x$ (log$_2$ scale; dotted lines at powers of 2)")
+ax2.set_ylabel(r"$\log_2(x)$")
+ax2.set_title("Float Bits Reinterpreted as an Integer")
+ax2.legend(frameon=False, fontsize=8.5, loc="upper left")
+ax2.grid(True, alpha=0.25)
+
+fig.tight_layout()
+plt.show()
+```
+
+With $\sigma \approx 0.0450466$, @eq-magic-formula yields
+$R = \lfloor \frac{3}{2} \cdot 2^{23} \cdot (127 - 0.0450466) \rfloor = 1\,597\,463\,007 = \texttt{0x5f3759df}$.
+
+## Algorithm Mechanics and Newton--Raphson Refinement
+
+The bit-hack guess $y_0$ is already within $3.5\%$ of $x^{-1/2}$ across the entire positive
+normal `float32` range. To refine $y_0$ without ever performing a floating-point division, we
+apply Newton's method [@burden2011numerical] to the root-finding problem
+$$
+f(y) = y^{-2} - x = 0, \qquad y > 0,
+$$
+whose unique positive root is $y^* = x^{-1/2}$. Since $f'(y) = -2 y^{-3}$, the Newton update
+simplifies completely to multiplications and a single subtraction:
+$$
+y_{k+1} = y_k - \frac{y_k^{-2} - x}{-2 y_k^{-3}}
+       = y_k \left(\frac{3}{2} - \frac{1}{2} x y_k^2\right).
+$$ {#eq-newton-step}
+
+Our implementation lives in `src/post/fast_inv_sqrt.py` and can be imported
+directly into this post. Let us inspect the bit-level pipeline and the geometric action of
+@eq-newton-step on $x = 2.0$ in @fig-algorithm.
+
+```{python}
+#| label: fig-algorithm
+#| fig-cap: "Mechanics of the two-stage algorithm for $x = 2.0$ ($y^* = 1/\\sqrt{2} \\approx 0.7071$). **Left:** Step-by-step IEEE-754 32-bit layout showing how shifting `I_x` right by 1 halves the exponent and mantissa, and subtracting from `0x5f3759df` produces an initial guess $y_0 \\approx 0.7162$ (1.29% error). **Right:** Geometry of Newton's tangent step on $f(y) = y^{-2} - 2$; an illustrative coarse guess ($0.50$) demonstrates the tangent construction, while the zoomed inset shows the bit-hack guess $y_0$ snapping onto $y^*$ in one step."
+#| code-fold: true
+
+import matplotlib.patches as patches
+import matplotlib.pyplot as plt
+import numpy as np
+
+from post import (
+    MAGIC_QUAKE,
+    decompose_float32,
+    fast_inv_sqrt,
+    fast_inv_sqrt_initial_guess,
+    newton_inv_sqrt_step,
+)
+
+x_val = 2.0
+y_star = 1.0 / np.sqrt(x_val)
+p_x = decompose_float32(x_val)
+raw_shift = p_x.raw_bits >> 1
+raw_iy = MAGIC_QUAKE - raw_shift
+y0 = float(fast_inv_sqrt_initial_guess(x_val))
+y1 = float(fast_inv_sqrt(x_val, iterations=1))
+
+fig, (ax_bits, ax_newton) = plt.subplots(
+    1, 2, figsize=(11.2, 4.4), dpi=150, gridspec_kw={"width_ratios": [1.15, 1.0]}
+)
+
+# --- Left panel: 32-bit pipeline diagram ---
+rows = [
+    ("1. Input x = 2.0", f"{p_x.raw_bits:032b}", f"0x{p_x.raw_bits:08x}"),
+    ("2. Shift (I_x >> 1)", f"{raw_shift:032b}", f"0x{raw_shift:08x}"),
+    ("3. Magic constant R", f"{MAGIC_QUAKE:032b}", f"0x{MAGIC_QUAKE:08x}"),
+    (f"4. I_y = R - (I_x >> 1)\n    y_0 = {y0:.6f}", f"{raw_iy:032b}", f"0x{raw_iy:08x}"),
+]
+colors = {"sign": "#e67e22", "exp": "#2780e3", "mant": "#2ca02c"}
+
+ax_bits.set_xlim(-0.5, 32.5)
+ax_bits.set_ylim(-0.7, len(rows) + 0.4)
+ax_bits.axis("off")
+ax_bits.set_title("Stage 1: IEEE-754 Bit-Hack Pipeline (x = 2.0)", pad=10)
+
+for idx, (label, bits, hex_str) in enumerate(rows):
+    y_pos = len(rows) - 1 - idx
+    ax_bits.text(
+        0.0,
+        y_pos + 0.56,
+        f"{label}   [{hex_str}]",
+        fontsize=8.2,
+        fontweight="bold" if idx in (0, 3) else "normal",
+        va="bottom",
+        ha="left",
+        color="#222222",
+    )
+    for bit_idx, bit_char in enumerate(bits):
+        if bit_idx == 0:
+            fc = colors["sign"]
+        elif bit_idx < 9:
+            fc = colors["exp"]
+        else:
+            fc = colors["mant"]
+        rect = patches.Rectangle(
+            (bit_idx, y_pos + 0.08),
+            0.92,
+            0.40,
+            facecolor=fc,
+            alpha=0.22 if bit_char == "0" else 0.58,
+            edgecolor=fc,
+            linewidth=0.6,
+        )
+        ax_bits.add_patch(rect)
+        ax_bits.text(
+            bit_idx + 0.46,
+            y_pos + 0.28,
+            bit_char,
+            ha="center",
+            va="center",
+            fontsize=6.0,
+            family="monospace",
+            color="#111111",
+        )
+
+# Legend for bit fields
+legend_handles = [
+    patches.Patch(facecolor=colors["sign"], alpha=0.55, label="Sign (1 bit)"),
+    patches.Patch(facecolor=colors["exp"], alpha=0.55, label="Exponent (8 bits)"),
+    patches.Patch(facecolor=colors["mant"], alpha=0.55, label="Mantissa (23 bits)"),
+]
+ax_bits.legend(
+    handles=legend_handles,
+    loc="lower center",
+    bbox_to_anchor=(0.5, -0.06),
+    ncol=3,
+    frameon=False,
+    fontsize=8.0,
+)
+
+# --- Right panel: Newton geometry on f(y) = y^(-2) - 2 ---
+f = lambda y: y ** (-2) - x_val
+df = lambda y: -2.0 * y ** (-3)
+
+y_curve = np.linspace(0.46, 1.05, 400)
+ax_newton.plot(y_curve, f(y_curve), color="#1f77b4", lw=2.2, label=r"$f(y) = y^{-2} - 2$")
+ax_newton.axhline(0.0, color="#333333", lw=0.9)
+
+# Illustrative coarse step so tangent geometry is clearly visible
+yc0 = 0.50
+yc1 = float(newton_inv_sqrt_step(yc0, x_val))
+t_line = np.linspace(yc0 - 0.02, yc1 + 0.03, 100)
+ax_newton.plot(
+    t_line,
+    f(yc0) + df(yc0) * (t_line - yc0),
+    color="#9467bd",
+    lw=1.4,
+    ls="--",
+    label="Tangent step (coarse guess)",
+)
+ax_newton.plot([yc0, yc0], [0, f(yc0)], color="#9467bd", lw=0.9, ls=":")
+ax_newton.scatter([yc0, yc1], [f(yc0), 0.0], color="#9467bd", s=32, zorder=5)
+ax_newton.annotate(
+    r"$y_0^{\mathrm{coarse}}$",
+    xy=(yc0, f(yc0)),
+    xytext=(yc0 + 0.04, f(yc0) + 0.15),
+    fontsize=8.2,
+    color="#6a3d9a",
+)
+ax_newton.annotate(
+    r"$y_1^{\mathrm{coarse}}$",
+    xy=(yc1, 0),
+    xytext=(yc1 - 0.06, -0.55),
+    fontsize=8.2,
+    color="#6a3d9a",
+)
+
+# Actual bit-hack guess & root
+ax_newton.scatter([y0], [f(y0)], color="#d62728", s=45, zorder=6, label=rf"Bit-hack $y_0 = {y0:.4f}$")
+ax_newton.scatter([y_star], [0.0], color="#2ca02c", s=55, marker="*", zorder=7, label=rf"Exact $y^* = {y_star:.4f}$")
+
+ax_newton.set_xlim(0.45, 1.02)
+ax_newton.set_ylim(-1.1, 2.7)
+ax_newton.set_xlabel(r"$y$")
+ax_newton.set_ylabel(r"$f(y) = y^{-2} - 2$")
+ax_newton.set_title("Stage 2: Newton–Raphson Step (x = 2.0)")
+ax_newton.legend(frameon=False, fontsize=7.8, loc="upper right")
+ax_newton.grid(True, alpha=0.25)
+
+# Zoomed inset around y* showing y0 -> y1 -> y*
+ax_ins = ax_newton.inset_axes([0.46, 0.36, 0.50, 0.36])
+y_zoom = np.linspace(0.703, 0.720, 200)
+ax_ins.plot(y_zoom, f(y_zoom), color="#1f77b4", lw=1.8)
+ax_ins.axhline(0.0, color="#333333", lw=0.8)
+t_zoom = np.linspace(y1 - 0.001, y0 + 0.001, 50)
+ax_ins.plot(t_zoom, f(y0) + df(y0) * (t_zoom - y0), color="#d62728", lw=1.3, ls="--")
+ax_ins.plot([y0, y0], [0, f(y0)], color="#d62728", lw=0.8, ls=":")
+ax_ins.scatter([y0, y1], [f(y0), 0.0], color="#d62728", s=26, zorder=6)
+ax_ins.scatter([y_star], [0.0], color="#2ca02c", s=45, marker="*", zorder=7)
+ax_ins.set_xlim(0.704, 0.719)
+ax_ins.set_ylim(-0.075, 0.035)
+ax_ins.set_title("Zoom: bit-hack step", fontsize=7.5, pad=2)
+ax_ins.tick_params(labelsize=6.8)
+ax_ins.grid(True, alpha=0.25)
+
+fig.tight_layout()
+plt.show()
+```
+
+## Convergence Analysis: Quadratic Convergence of Newton's Method
+
+Why does **one** iteration of @eq-newton-step take a rough $3.5\%$ bit-hack estimate down to
+less than $0.18\%$ error—and why would two iterations reach full `float32` accuracy? The
+following theorem gives the exact relative-error recurrence and proves global quadratic
+convergence on the entire basin $(0, \sqrt{3/x})$.
+
+::: {#thm-newton-quadratic}
+## Quadratic Convergence of Inverse Square Root Newton Iteration
+Let $x > 0$, let $y^* = x^{-1/2}$, and let $(y_k)_{k \ge 0}$ be generated by the Newton
+iteration @eq-newton-step starting from any $y_0 \in \bigl(0, \sqrt{3/x}\bigr)$. Define the
+signed relative error
+$$
+\varepsilon_k = \frac{y_k - y^*}{y^*} = \sqrt{x}\, y_k - 1.
+$$
+Then:
+
+1. **Exact error recurrence.** For every $k \ge 0$,
+   $$
+   \varepsilon_{k+1} = -\frac{1}{2}\varepsilon_k^2 (3 + \varepsilon_k).
+   $$ {#eq-error-recurrence}
+2. **Monotone convergence from below.** For all $k \ge 1$, we have $-1 < \varepsilon_k \le 0$
+   and $\varepsilon_k \nearrow 0$ as $k \to \infty$ (equivalently, $y_k \nearrow y^*$).
+3. **Quadratic convergence.** For all $k \ge 1$,
+   $$
+   |\varepsilon_{k+1}| \le \frac{3}{2}\varepsilon_k^2,
+   \qquad\text{and if } y_0 \neq y^*,\qquad
+   \lim_{k \to \infty} \frac{|\varepsilon_{k+1}|}{|\varepsilon_k|^2} = \frac{3}{2}.
+   $$
+:::
+
+::: {.proof}
+Multiply both sides of the Newton update @eq-newton-step by $\sqrt{x} = 1/y^*$ and substitute
+$\sqrt{x}\, y_k = 1 + \varepsilon_k$:
+$$
+\begin{aligned}
+1 + \varepsilon_{k+1}
+  &= (1 + \varepsilon_k)\left(\frac{3}{2} - \frac{1}{2}(1 + \varepsilon_k)^2\right) \\
+  &= (1 + \varepsilon_k)\left(1 - \varepsilon_k - \frac{1}{2}\varepsilon_k^2\right) \\
+  &= 1 - \frac{3}{2}\varepsilon_k^2 - \frac{1}{2}\varepsilon_k^3.
+\end{aligned}
+$$
+Subtracting $1$ from both sides yields the exact identity @eq-error-recurrence:
+$$
+\varepsilon_{k+1} = -\frac{1}{2}\varepsilon_k^2 (3 + \varepsilon_k).
+$$
+
+Next, since $y_0 \in \bigl(0, \sqrt{3/x}\bigr)$, we have $0 < 1 + \varepsilon_0 < \sqrt{3}$,
+so $3 - (1 + \varepsilon_0)^2 > 0$. From the first displayed line above,
+$1 + \varepsilon_1 = (1 + \varepsilon_0)\,\frac{3 - (1 + \varepsilon_0)^2}{2} > 0$, hence
+$\varepsilon_1 > -1$. Moreover, because $3 + \varepsilon_0 > 2 > 0$, @eq-error-recurrence
+implies $\varepsilon_1 \le 0$.
+
+By induction, suppose $-1 < \varepsilon_k \le 0$ for some $k \ge 1$, and set
+$u_k = -\varepsilon_k \in [0, 1)$. Then @eq-error-recurrence becomes
+$$
+u_{k+1} = \frac{1}{2} u_k^2 (3 - u_k) \ge 0.
+$$
+Because $u_k \in [0, 1)$, we have $(1 - u_k)(2 - u_k) > 0$, and expanding gives
+$$
+\frac{1}{2} u_k (3 - u_k) = 1 - \frac{1}{2}(1 - u_k)(2 - u_k) < 1.
+$$
+Consequently, $0 \le u_{k+1} \le u_k < 1$ (with strict inequality $u_{k+1} < u_k$ whenever
+$u_k > 0$), preserving $-1 < \varepsilon_{k+1} \le 0$. The sequence $(u_k)_{k \ge 1}$ is
+non-increasing and bounded below by $0$, so it converges to a limit $u \in [0, 1)$. Passing
+to the limit in $u_{k+1} = \frac{1}{2}u_k^2(3 - u_k)$ yields $u(u - 1)(u - 2) = 0$; since
+$u \in [0, 1)$, we must have $u = 0$. Thus $\varepsilon_k = -u_k \nearrow 0$.
+
+Finally, for $k \ge 1$ we have $3 + \varepsilon_k \in (2, 3]$, so
+$$
+|\varepsilon_{k+1}| = \frac{1}{2}\varepsilon_k^2 (3 + \varepsilon_k) \le \frac{3}{2}\varepsilon_k^2.
+$$
+If $y_0 \neq y^*$, then $u_k > 0$ for every $k \ge 1$ (as $3 - u_k > 2$), and dividing
+@eq-error-recurrence by $\varepsilon_k^2$ gives
+$$
+\lim_{k \to \infty} \frac{|\varepsilon_{k+1}|}{|\varepsilon_k|^2}
+  = \lim_{k \to \infty} \frac{3 + \varepsilon_k}{2}
+  = \frac{3}{2},
+$$
+completing the proof.
+:::
+
+::: {.callout-tip}
+## Why `0x5f3759df` Works So Well in One Step
+Notice from @thm-newton-quadratic that the first Newton iterate **always underestimates**
+$y^*$ ($\varepsilon_1 \le 0$), and its error scales quadratically with $\varepsilon_0$.
+Because the bit hack guarantees $|\varepsilon_0| \lesssim 0.034$, a single step immediately
+reduces the relative error to $|\varepsilon_1| \approx \frac{3}{2}(0.034)^2 \approx 0.00175$
+($0.175\%$). A second step squares that again to $\approx 4.6 \times 10^{-6}$, near the limit
+of `float32` machine precision! Later analysis by @lomont2003fast showed that nudging the
+constant slightly to `0x5f375a86` tightens the post-Newton worst-case error slightly further.
+:::
+
+## Empirical Results and Verification
+
+Let us now test our implementation in `src/post/fast_inv_sqrt.py` across four
+orders of magnitude and directly verify the quadratic convergence predicted by
+@thm-newton-quadratic.
+
+```{python}
+#| label: tbl-summary
+#| code-fold: true
+
+import numpy as np
+from post import MAGIC_LOMONT, MAGIC_QUAKE, fast_inv_sqrt
+
+x_test = np.geomspace(1e-2, 1e2, 200_000, dtype=np.float32)
+exact = 1.0 / np.sqrt(x_test.astype(np.float64))
+
+print(f"{'Method':<28} {'Max Rel. Error':>16} {'Mean Rel. Error':>16}")
+print("-" * 62)
+for label, magic, iters in [
+    ("Bit hack only (0 Newton)", MAGIC_QUAKE, 0),
+    ("Quake III (1 Newton)", MAGIC_QUAKE, 1),
+    ("Lomont 0x5f375a86 (1 Newton)", MAGIC_LOMONT, 1),
+    ("Quake III (2 Newton)", MAGIC_QUAKE, 2),
+]:
+    approx = fast_inv_sqrt(x_test, iterations=iters, magic=magic).astype(np.float64)
+    rel_err = np.abs(approx - exact) / exact
+    print(f"{label:<28} {rel_err.max():>16.4e} {rel_err.mean():>16.4e}")
+```
+
+Finally, @fig-results visualizes both the periodic relative error profile across $x$ in
+`float32` and the quadratic convergence curve in `float64` against the theoretical
+$\frac{3}{2}\varepsilon_k^2$ bound from @thm-newton-quadratic.
+
+```{python}
+#| label: fig-results
+#| fig-cap: "Empirical verification of accuracy and convergence. **Left:** Relative error of `fast_inv_sqrt` in `float32` across $x \\in [0.25, 16]$; because the bit hack acts identically on every factor of $4 = 2^2$, the error pattern is strictly periodic in $\\log_2(x)$ with period $2$. **Right:** Relative error magnitude $|\\varepsilon_k|$ in `float64` starting from the bit-hack guess at $x = 4.0$ (near worst-case initial error), tracking the theoretical quadratic prediction $|\\varepsilon_{k+1}| \\approx \\frac{3}{2}\\varepsilon_k^2$ all the way to machine epsilon."
+#| code-fold: true
+
+import matplotlib.pyplot as plt
+import numpy as np
+
+from post import (
+    MAGIC_LOMONT,
+    MAGIC_QUAKE,
+    fast_inv_sqrt,
+    newton_inv_sqrt_trace,
+)
+
+x_sweep = np.geomspace(0.25, 16.0, 2000, dtype=np.float32)
+exact_sweep = 1.0 / np.sqrt(x_sweep.astype(np.float64))
+
+err_0 = np.abs(fast_inv_sqrt(x_sweep, 0, MAGIC_QUAKE) - exact_sweep) / exact_sweep
+err_1 = np.abs(fast_inv_sqrt(x_sweep, 1, MAGIC_QUAKE) - exact_sweep) / exact_sweep
+err_1_lomont = np.abs(fast_inv_sqrt(x_sweep, 1, MAGIC_LOMONT) - exact_sweep) / exact_sweep
+err_2 = np.abs(fast_inv_sqrt(x_sweep, 2, MAGIC_QUAKE) - exact_sweep) / exact_sweep
+
+# Quadratic convergence trace in float64 (x = 4.0 sits at a worst-case bit-hack peak)
+_, rel_errs = newton_inv_sqrt_trace(4.0, iterations=5)
+ks = np.arange(len(rel_errs))
+abs_errs = np.maximum(np.abs(rel_errs), 1e-16)  # floor at float64 eps for log plot
+
+# Theoretical quadratic trajectory using |e_{k+1}| = (3/2) |e_k|^2 from |e_0|
+theory_errs = np.empty_like(abs_errs)
+theory_errs[0] = abs_errs[0]
+for k in range(len(theory_errs) - 1):
+    theory_errs[k + 1] = 1.5 * theory_errs[k] ** 2
+theory_errs = np.maximum(theory_errs, 1e-16)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.8, 4.2), dpi=150)
+
+# Panel 1: Relative error across x
+ax1.plot(x_sweep, err_0, color="#7f7f7f", lw=1.3, label="0 Newton (bit hack)")
+ax1.plot(x_sweep, err_1, color="#1f77b4", lw=1.6, label="1 Newton (Quake III)")
+ax1.plot(
+    x_sweep,
+    err_1_lomont,
+    color="#ff7f0e",
+    lw=1.2,
+    ls="--",
+    label="1 Newton (Lomont)",
+)
+ax1.plot(
+    x_sweep,
+    np.maximum(err_2, 1e-8),
+    color="#2ca02c",
+    lw=1.3,
+    label="2 Newton (Quake III)",
+)
+ax1.axhline(
+    np.finfo(np.float32).eps,
+    color="#444444",
+    lw=0.9,
+    ls=":",
+    label=r"float32 machine $\epsilon$",
+)
+ax1.set_xscale("log", base=2)
+ax1.set_yscale("log")
+ax1.set_xticks([0.25, 0.5, 1, 2, 4, 8, 16])
+ax1.set_xticklabels(["1/4", "1/2", "1", "2", "4", "8", "16"])
+ax1.set_ylim(2e-8, 1.5e-1)
+ax1.set_xlabel(r"$x$ (log$_2$ scale)")
+ax1.set_ylabel(r"Relative error $|\varepsilon|$")
+ax1.set_title("Accuracy Across $x$ (float32)")
+ax1.legend(
+    frameon=True,
+    facecolor="white",
+    framealpha=0.92,
+    edgecolor="#dddddd",
+    fontsize=7.6,
+    loc="lower left",
+)
+ax1.grid(True, which="both", alpha=0.22)
+
+# Panel 2: Quadratic convergence rate in float64
+ax2.plot(
+    ks,
+    abs_errs,
+    marker="o",
+    lw=2.0,
+    color="#1f77b4",
+    label=r"Empirical $|\varepsilon_k|$ ($x = 4.0$)",
+)
+ax2.plot(
+    ks,
+    theory_errs,
+    marker="s",
+    ms=5,
+    lw=1.5,
+    ls="--",
+    color="#d62728",
+    label=r"Quadratic bound $\frac{3}{2}\varepsilon_{k-1}^2$",
+)
+ax2.axhline(
+    np.finfo(np.float64).eps,
+    color="#444444",
+    lw=0.9,
+    ls=":",
+    label=r"float64 machine $\epsilon$",
+)
+for k in range(4):
+    ax2.annotate(
+        f"{abs_errs[k]:.1e}",
+        xy=(k, abs_errs[k]),
+        xytext=(k + 0.14, abs_errs[k] * 2.6),
+        fontsize=7.6,
+        color="#1f77b4",
+    )
+ax2.set_yscale("log")
+ax2.set_xticks(ks)
+ax2.set_ylim(3e-17, 2e0)
+ax2.set_xlabel(r"Newton iteration $k$")
+ax2.set_ylabel(r"Relative error $|\varepsilon_k|$")
+ax2.set_title("Quadratic Convergence (Doubling Digits per Step)")
+ax2.legend(
+    frameon=True,
+    facecolor="white",
+    framealpha=0.92,
+    edgecolor="#dddddd",
+    fontsize=8.0,
+    loc="center left",
+)
+ax2.grid(True, which="both", alpha=0.22)
+
+fig.tight_layout()
+plt.show()
+```
+
+In just four iterations of `float64` arithmetic, the relative error plummets from
+$\approx 3.4 \times 10^{-2}$ down to `float64` machine precision ($\sim 10^{-16}$)—roughly
+doubling the number of accurate significant digits at every single step, matching
+@thm-newton-quadratic to the letter.
+
+## References
