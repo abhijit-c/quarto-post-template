@@ -8,6 +8,8 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "matplotlib>=3.11.2",
+    "numpy>=2.6.0",
     "quarto-cli>=1.11.10",
 ]
 
