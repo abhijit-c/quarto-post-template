@@ -1,7 +1,7 @@
 [project]
-name = "quarto-post-template"
+name = "post"
 version = "0.1.0"
-description = "Add your description here"
+description = "Template for publishing a single-page Quarto technical post with Python code and GitHub Pages"
 readme = "README.md"
 authors = [
     { name = "Abhijit Chowdhary", email = "abhijit9331@gmail.com" }
@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.scripts]
-quarto-post-template = "quarto_post_template:main"
+post = "post:main"
 
 [build-system]
 requires = ["uv_build>=0.13.6,<0.14.0"]
