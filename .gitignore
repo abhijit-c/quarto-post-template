@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Quarto build and cache artifacts
+/_site/
+/_freeze/
+/.quarto/
+*_files/
+
+
+**/*.quarto_ipynb
