@@ -224,7 +224,6 @@ __marimo__/
 
 # Quarto build and cache artifacts
 /_site/
-/_freeze/
 /.quarto/
 *_files/
 
