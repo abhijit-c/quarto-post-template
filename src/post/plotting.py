@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from cycler import cycler
 import matplotlib as mpl
+from matplotlib import font_manager
 
 # Palette aligned with _quarto.yml and styles.css (warm paper + soft charcoal ink)
 COLORS: dict[str, str] = {
@@ -32,6 +35,7 @@ PALETTE: tuple[str, ...] = (
 )
 
 FONT_SANS_SERIF: tuple[str, ...] = (
+    "Source Sans 3",
     "Source Sans Pro",
     "Helvetica Neue",
     "Arial",
@@ -39,9 +43,24 @@ FONT_SANS_SERIF: tuple[str, ...] = (
     "DejaVu Sans",
 )
 
+_FONTS_DIR = Path(__file__).resolve().parent / "fonts"
+_FONTS_REGISTERED = False
+
+
+def _register_bundled_fonts() -> None:
+    """Register bundled Source Sans 3 TTFs once per process."""
+    global _FONTS_REGISTERED
+    if _FONTS_REGISTERED:
+        return
+    if _FONTS_DIR.is_dir():
+        for font_path in sorted(_FONTS_DIR.glob("*.ttf")):
+            font_manager.fontManager.addfont(str(font_path))
+    _FONTS_REGISTERED = True
+
 
 def apply_plot_style() -> None:
     """Configure Matplotlib rcParams for crisp, page-matched figures."""
+    _register_bundled_fonts()
     mpl.rcParams.update(
         {
             # Typography

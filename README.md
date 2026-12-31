@@ -55,7 +55,8 @@ This opens your post in a browser and automatically refreshes whenever you edit 
 │   └── post/                          # Reusable Python modules imported by index.qmd
 │       ├── __init__.py
 │       ├── monte_carlo.py             # Example helper module (replace with yours)
-│       └── plotting.py                # Matplotlib styling matched to the page theme
+│       ├── plotting.py                # Matplotlib styling matched to the page theme
+│       └── fonts/                     # Bundled Source Sans 3 TTFs for Matplotlib
 └── .github/
     └── workflows/
         └── publish.yml                # GitHub Actions workflow to deploy to GitHub Pages
