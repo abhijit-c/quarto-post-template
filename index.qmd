@@ -140,11 +140,12 @@ for n in [10**2, 10**3, 10**4, 10**5, 10**6]:
 
 ::: {.callout-tip}
 ## Crafting Strong Figures
-Visuals are absolutely crtiical to a technical post!
+Visuals are absolutely critical to a technical post!
 Bluntly, people scan for pretty pictures before anything else.
 So it's important to crush them.
 
 Label axes clearly, include a legend, write a self-contained caption with `#| fig-cap`, and fold verbose plotting code with `#| code-fold: true` so it does not interrupt the narrative.
+Use `show_themed_figure` from `src/post/plotting.py` so every figure automatically matches the page's typography and adapts to the light/dark mode toggle.
 :::
 
 ```{python}
@@ -156,25 +157,93 @@ Label axes clearly, include a legend, write a self-contained caption with `#| fi
 import matplotlib.pyplot as plt
 import numpy as np
 
-from post import sample_unit_square
+from post import Theme, sample_unit_square, show_themed_figure
 
 x, y, inside = sample_unit_square(2_000, seed=42)
-theta = np.linspace(0.0, np.pi / 2, 200)
+theta = np.linspace(0.0, np.pi / 2, 300)
+arc_x, arc_y = np.cos(theta), np.sin(theta)
+pi_hat = 4.0 * inside.mean()
 
-fig, ax = plt.subplots(figsize=(5.0, 4.8))
-ax.scatter(x[inside], y[inside], s=10, alpha=0.65, color="#1f77b4", label="Inside")
-ax.scatter(x[~inside], y[~inside], s=10, alpha=0.65, color="#d62728", label="Outside")
-ax.plot(np.cos(theta), np.sin(theta), color="#222222", lw=1.8)
-ax.set_aspect("equal")
-ax.set_xlim(0, 1)
-ax.set_ylim(0, 1)
-ax.set_xlabel("$x$")
-ax.set_ylabel("$y$")
-ax.set_title(f"2,000 Samples ($\\hat{{\\pi}} = {4 * inside.mean():.3f}$)")
-ax.legend(frameon=True, facecolor="white", loc="upper right", fontsize=9)
 
-fig.tight_layout()
-plt.show()
+def plot_mc_darts(theme: Theme) -> plt.Figure:
+    fig, ax = plt.subplots(figsize=(5.2, 5.0))
+
+    # Softly highlight the inscribed unit quarter-circle of area pi / 4
+    ax.fill_between(arc_x, 0.0, arc_y, color=theme.primary, alpha=0.07, zorder=1)
+
+    ax.scatter(
+        x[inside],
+        y[inside],
+        s=14,
+        alpha=0.72,
+        color=theme.primary,
+        edgecolors="none",
+        zorder=3,
+        label=f"Inside ({inside.sum():,})",
+    )
+    ax.scatter(
+        x[~inside],
+        y[~inside],
+        s=14,
+        alpha=0.72,
+        color=theme.accent,
+        edgecolors="none",
+        zorder=3,
+        label=f"Outside ({(~inside).sum():,})",
+    )
+    ax.plot(arc_x, arc_y, color=theme.fg, lw=2.0, zorder=4)
+
+    # Subtle outer frame for the unit square [0, 1]^2
+    for spine in ("top", "right"):
+        ax.spines[spine].set_visible(True)
+        ax.spines[spine].set_linestyle("--")
+        ax.spines[spine].set_alpha(0.55)
+
+    ax.annotate(
+        r"$x^2 + y^2 = 1$",
+        xy=(np.cos(np.pi / 4), np.sin(np.pi / 4)),
+        xytext=(0.74, 0.79),
+        fontsize=9.5,
+        color=theme.fg,
+        ha="left",
+        va="bottom",
+        bbox=dict(
+            boxstyle="round,pad=0.28",
+            facecolor=theme.surface,
+            edgecolor=theme.border,
+            alpha=0.94,
+            lw=0.8,
+        ),
+        arrowprops=dict(
+            arrowstyle="-",
+            color=theme.muted,
+            lw=1.0,
+            shrinkA=2,
+            shrinkB=3,
+        ),
+        zorder=5,
+    )
+
+    ticks = [0.0, 0.25, 0.5, 0.75, 1.0]
+    tick_labels = ["0", "0.25", "0.5", "0.75", "1"]
+    ax.set_xticks(ticks, tick_labels)
+    ax.set_yticks(ticks, tick_labels)
+    ax.set_aspect("equal")
+    ax.set_xlim(0.0, 1.0)
+    ax.set_ylim(0.0, 1.0)
+    ax.set_xlabel("$x$")
+    ax.set_ylabel("$y$")
+    ax.set_title(rf"2,000 Uniform Darts ($\hat{{\pi}} = {pi_hat:.3f}$)")
+    ax.legend(loc="lower left", markerscale=1.45)
+
+    fig.tight_layout()
+    return fig
+
+
+show_themed_figure(
+    plot_mc_darts,
+    alt="Scatter plot of 2,000 uniform random points in the unit square showing hits inside and outside the unit quarter-circle.",
+)
 ```
 
 Next, to verify the convergence rate from @thm-mc-convergence empirically without relying on a single lucky or unlucky random seed, we repeat the running estimation across 32 independent batches and compute the empirical RMSE with 95% confidence intervals (@fig-mc-convergence).
@@ -188,7 +257,7 @@ Next, to verify the convergence rate from @thm-mc-convergence empirically withou
 import matplotlib.pyplot as plt
 import numpy as np
 
-from post import batched_running_pi_estimates
+from post import Theme, batched_running_pi_estimates, show_themed_figure
 
 n_batches = 32
 n_max = 100_000
@@ -200,42 +269,98 @@ sq_err = (estimates - np.pi) ** 2
 mse = sq_err.mean(axis=0)
 se_mse = sq_err.std(axis=0, ddof=1) / np.sqrt(n_batches)
 emp_rmse = np.sqrt(mse)
-yerr_lo = emp_rmse - np.sqrt(np.maximum(mse - 1.96 * se_mse, 1e-12))
-yerr_hi = np.sqrt(mse + 1.96 * se_mse) - emp_rmse
+ci_lo = np.sqrt(np.maximum(mse - 1.96 * se_mse, 1e-12))
+ci_hi = np.sqrt(mse + 1.96 * se_mse)
+yerr_lo = emp_rmse - ci_lo
+yerr_hi = ci_hi - emp_rmse
 
 rmse_theory = np.sqrt(np.pi * (4.0 - np.pi) / ns)
 
-fig, ax = plt.subplots(figsize=(6.8, 4.2))
-ax.errorbar(
-    ns,
-    emp_rmse,
-    yerr=[yerr_lo, yerr_hi],
-    fmt="o-",
-    color="#1f77b4",
-    ms=4.5,
-    lw=1.5,
-    capsize=3,
-    elinewidth=1.1,
-    label=f"Empirical RMSE ({n_batches} batches, 95% CI)",
-)
-ax.loglog(
-    ns,
-    rmse_theory,
-    color="#d62728",
-    lw=1.8,
-    ls="--",
-    label=r"Theoretical $\sqrt{\pi(4-\pi)/n}$",
-)
-ax.set_xscale("log")
-ax.set_yscale("log")
-ax.set_xlabel("Number of samples $n$")
-ax.set_ylabel("Root-mean-square error")
-ax.set_title(r"Convergence Rate ($O(n^{-1/2})$)")
-ax.legend(frameon=False, fontsize=9)
-ax.grid(True, which="both", alpha=0.25)
 
-fig.tight_layout()
-plt.show()
+def plot_mc_convergence(theme: Theme) -> plt.Figure:
+    fig, ax = plt.subplots(figsize=(6.8, 4.3))
+
+    # Shaded 95% confidence band around the empirical RMSE curve
+    ax.fill_between(
+        ns,
+        ci_lo,
+        ci_hi,
+        color=theme.primary,
+        alpha=0.14,
+        linewidth=0,
+        zorder=2,
+    )
+    ax.errorbar(
+        ns,
+        emp_rmse,
+        yerr=[yerr_lo, yerr_hi],
+        fmt="o-",
+        color=theme.primary,
+        markerfacecolor=theme.primary,
+        markeredgecolor=theme.bg,
+        markeredgewidth=0.9,
+        ms=6.0,
+        lw=1.8,
+        capsize=2.6,
+        elinewidth=1.0,
+        zorder=4,
+        label=f"Empirical RMSE ({n_batches} batches, 95% CI)",
+    )
+    ax.loglog(
+        ns,
+        rmse_theory,
+        color=theme.accent,
+        lw=2.0,
+        ls="--",
+        zorder=3,
+        label=r"Theoretical $\sqrt{\pi(4-\pi)/n}$",
+    )
+
+    # Visual slope -1/2 reference triangle in open lower-left whitespace
+    x0, x1 = 40.0, 400.0
+    y0 = 0.028
+    y1 = y0 * (x1 / x0) ** (-0.5)
+    ax.plot([x0, x0, x1], [y0, y1, y1], color=theme.muted, lw=1.0, zorder=2)
+    ax.plot([x0, x1], [y0, y1], color=theme.muted, lw=1.0, ls=":", zorder=2)
+    ax.text(
+        np.sqrt(x0 * x1),
+        y1 * 0.84,
+        r"$10\times$ samples",
+        color=theme.muted,
+        fontsize=8.6,
+        ha="center",
+        va="top",
+    )
+    ax.text(
+        x0 * 0.84,
+        np.sqrt(y0 * y1),
+        r"$\div\sqrt{10}$",
+        color=theme.muted,
+        fontsize=8.6,
+        ha="right",
+        va="center",
+    )
+
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlim(8, 1.3e5)
+    ax.set_ylim(2.8e-3, 1.0)
+    ax.set_xlabel("Number of samples $n$")
+    ax.set_ylabel("Root-mean-square error")
+    ax.set_title(r"Monte Carlo Convergence Rate ($O(n^{-1/2})$)")
+    handles, labels = ax.get_legend_handles_labels()
+    ax.legend(handles[::-1], labels[::-1], loc="upper right")
+    ax.grid(True, which="major", alpha=0.85)
+    ax.grid(True, which="minor", alpha=0.32, lw=0.55)
+
+    fig.tight_layout()
+    return fig
+
+
+show_themed_figure(
+    plot_mc_convergence,
+    alt="Log-log plot comparing empirical Monte Carlo RMSE with 95% confidence intervals against the theoretical O(n^-1/2) convergence rate.",
+)
 ```
 
 As @fig-mc-darts and @fig-mc-convergence illustrate, the dartboard geometry yields an unbiased estimator whose empirical error closely follows the theoretical $\sqrt{\pi(4 - \pi) / n}$ rate from @thm-mc-convergence. 

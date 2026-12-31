@@ -54,7 +54,8 @@ This opens your post in a browser and automatically refreshes whenever you edit 
 ├── src/
 │   └── post/                          # Reusable Python modules imported by index.qmd
 │       ├── __init__.py
-│       └── monte_carlo.py             # Example helper module (replace with yours)
+│       ├── monte_carlo.py             # Example helper module (replace with yours)
+│       └── plotting.py                # Theme-aware Matplotlib styling & light/dark helper
 └── .github/
     └── workflows/
         └── publish.yml                # GitHub Actions workflow to deploy to GitHub Pages

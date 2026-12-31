@@ -6,13 +6,31 @@ from post.monte_carlo import (
     running_pi_estimates,
     sample_unit_square,
 )
+from post.plotting import (
+    DARK_THEME,
+    LIGHT_THEME,
+    Theme,
+    apply_theme,
+    get_theme,
+    show_themed_figure,
+    themed_figure_html,
+    use_theme,
+)
 
 __all__ = [
+    "DARK_THEME",
+    "LIGHT_THEME",
+    "Theme",
+    "apply_theme",
     "batched_running_pi_estimates",
     "estimate_pi",
+    "get_theme",
+    "main",
     "running_pi_estimates",
     "sample_unit_square",
-    "main",
+    "show_themed_figure",
+    "themed_figure_html",
+    "use_theme",
 ]
 
 
