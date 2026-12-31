@@ -18,10 +18,9 @@ example and `src/post/monte_carlo.py` with your own topic.
 
 ::: {.callout-important}
 ## LLM Disclosure
-Of course, it's good scientific practice to disclosure LLM use up front.
+Of course, it's good scientific practice to disclose LLM use.
 Admittedly, a cultural phenomena of today.
 Nevertheless, better to be upfront and honest as otherwise people will randomly guess anyway.
-LLM use in service of elevating your understanding and output to further heights is always encouraged by me!
 
 I'll start; this blog and much of the technical backend was developed over many sessions with Gemini Neon.
 :::
