@@ -1,7 +1,7 @@
 # Quarto Technical Post Template
 
 A starter repository for writing and publishing a single-page technical post using Quarto (<https://quarto.org/>), Python managed by `uv` (<https://docs.astral.sh/uv/>), and automatic deployment to **GitHub Pages**.
-The template comes with a short worked example—*Estimating $\pi$ with Monte Carlo*—that demonstrates good technical blogging habits and core Quarto features: definitions, theorems, proofs, LaTeX math, static and executable Python code, reusable modules in `src/`, tables, plots, callouts, and BibTeX citations.
+The template comes with a short example that demonstrates good technical blogging habits and core Quarto features.
 
 ---
 
