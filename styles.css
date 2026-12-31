@@ -11,6 +11,10 @@
   border-radius: 0 4px 4px 0;
 }
 
+.definition {
+  border-left-color: #198754;
+}
+
 .proof {
   border-left: 3px solid #adb5bd;
   padding: 0.4rem 1rem;

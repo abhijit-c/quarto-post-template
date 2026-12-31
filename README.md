@@ -1,7 +1,7 @@
 # Quarto Technical Post Template
 
 A starter repository for writing and publishing a single-page technical post using Quarto (<https://quarto.org/>), Python managed by `uv` (<https://docs.astral.sh/uv/>), and automatic deployment to **GitHub Pages**.
-The template comes with a worked example explaining the *Fast Inverse Square Root* algorithm (`0x5f3759df`), demonstrating how to combine reusable Python code in `src/`, inline plotting code, LaTeX math, theorem/proof environments, and BibTeX citations.
+The template comes with a short worked example—*Estimating $\pi$ with Monte Carlo*—that demonstrates good technical blogging habits and core Quarto features: definitions, theorems, proofs, LaTeX math, static and executable Python code, reusable modules in `src/`, tables, plots, callouts, and BibTeX citations.
 
 ---
 
@@ -54,7 +54,7 @@ This opens your post in a browser and automatically refreshes whenever you edit 
 ├── src/
 │   └── post/                          # Reusable Python modules imported by index.qmd
 │       ├── __init__.py
-│       └── fast_inv_sqrt.py           # Example algorithm code (replace with yours)
+│       └── monte_carlo.py             # Example helper module (replace with yours)
 └── .github/
     └── workflows/
         └── publish.yml                # GitHub Actions workflow to deploy to GitHub Pages
@@ -74,13 +74,13 @@ This opens your post in a browser and automatically refreshes whenever you edit 
    ```bash
    uv add scipy pandas
    ```
-4. **Replace the example**: Once you've seen how the mechanics work, delete `src/post/fast_inv_sqrt.py`, update `src/post/__init__.py`, and replace the contents of `index.qmd` and `references.bib` with your own post.
+4. **Replace the example**: Once you've seen how the mechanics work, delete `src/post/monte_carlo.py`, update `src/post/__init__.py`, and replace the contents of `index.qmd` and `references.bib` with your own post.
 
 ---
 
 ## 4. Publishing to GitHub Pages
 
-Every time your commit your changes and push to `main`, e.g.
+Every time you commit your changes and push to `main`, e.g.
 
 ```bash
 git add -A
@@ -89,12 +89,12 @@ git push origin main
 ```
 
 The website will build on GitHub's machines and deploy automatically.
-You can watch the build progress under the **Actions** tab on GitHub. 
-The **Publish Quarto Site to GitHub Pages** workflow installs your exact `uv.lock` environment, executes `index.qmd`, and deploys the rendered site. 
-Once that turns green, you should be able to visit `https://<your-username>.github.io/<your-repo-name>/` to see your job!
+You can watch the build progress under the **Actions** tab on GitHub.
+The **Publish Quarto Site to GitHub Pages** workflow installs your exact `uv.lock` environment, executes `index.qmd`, and deploys the rendered site.
+Once that turns green, you should be able to visit `https://<your-username>.github.io/<your-repo-name>/` to see your post!
 
 ### Optional: freezing slow computations
-By default, GitHub Actions re-runs your Python code on every push so your post is always reproducible and up to date with changes in `src/`. 
+By default, GitHub Actions re-runs your Python code on every push so your post is always reproducible and up to date with changes in `src/`.
 If your post has long-running simulations or requires local hardware (like a GPU), you can uncomment `execute: freeze: auto` in `_quarto.yml`, run `uv run quarto render` locally, and commit the generated `_freeze/` folder.
 Keep in mind that `freeze: auto` only re-executes when `index.qmd` itself changes—if you edit files in `src/`, delete `_freeze/` or run `uv run quarto render index.qmd` to refresh outputs.
 
