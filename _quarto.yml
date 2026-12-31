@@ -16,10 +16,10 @@ jupyter: python3
 
 format:
   html:
-    theme:
-      light: cosmo
-      dark: darkly
-    respect-user-color-scheme: true
+    theme: cosmo
+    backgroundcolor: "#faf9f5"
+    fontcolor: "#262624"
+    linkcolor: "#2b6cb0"
     toc: true
     toc-depth: 3
     number-sections: true

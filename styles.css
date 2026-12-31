@@ -1,181 +1,53 @@
 /* Subtle styling tweaks for a clean single-page technical post */
 
+:root {
+  --post-bg: #faf9f5;
+  --post-surface: #f2f0e8;
+  --post-border: #d4d0c5;
+  --post-primary: #2b6cb0;
+  --post-success: #2a8567;
+  --post-muted: #5c5a54;
+}
+
 .theorem,
 .lemma,
 .proposition,
 .corollary {
-  border-left: 3px solid #2780e3;
+  border-left: 3px solid var(--post-primary);
   padding: 0.6rem 1rem;
   margin: 1.25rem 0;
-  background-color: #f8f9fa;
+  background-color: var(--post-surface);
   border-radius: 0 4px 4px 0;
 }
 
 .definition {
-  border-left-color: #198754;
+  border-left-color: var(--post-success);
 }
 
 .proof {
-  border-left: 3px solid #adb5bd;
+  border-left: 3px solid #b8b4a8;
   padding: 0.4rem 1rem;
   margin: 1rem 0 1.25rem 0;
 }
 
-body.quarto-dark .theorem,
-body.quarto-dark .lemma,
-body.quarto-dark .proposition,
-body.quarto-dark .corollary {
-  border-left-color: #5ea3f2;
-  background-color: rgba(255, 255, 255, 0.05);
+/* Soften code block and callout surfaces to harmonize with warm paper bg */
+div.sourceCode {
+  background-color: var(--post-surface);
+  border: 1px solid #e6e3d8;
+  border-radius: 6px;
 }
 
-body.quarto-dark .definition {
-  border-left-color: #00bc8c;
-}
-
-body.quarto-dark .proof {
-  border-left-color: #6c757d;
+pre.sourceCode {
+  background-color: transparent;
 }
 
 figure {
   margin: 1.5rem 0;
 }
 
-/* Keep figures responsive and cleanly centered across light and dark modes */
 figure img,
-.cell-output-display img,
-.themed-figure img,
-.themed-figure svg {
+.cell-output-display img {
   max-width: 100%;
   height: auto;
   border-radius: 6px;
-}
-
-.themed-figure {
-  display: flex;
-  justify-content: center;
-}
-
-.themed-figure .light-content,
-.themed-figure .dark-content {
-  max-width: 100%;
-  text-align: center;
-}
-
-.themed-figure img,
-.themed-figure svg {
-  display: block;
-  margin: 0 auto;
-}
-
-/* Prominent, always-accessible floating light/dark mode toggle pill */
-button.quarto-color-scheme-toggle.top-right {
-  position: fixed;
-  top: 1rem;
-  right: 1.25rem;
-  z-index: 1050;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.45rem 0.9rem;
-  border-radius: 999px;
-  font-family: var(--bs-body-font-family);
-  font-size: 0.85rem;
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: 0.01em;
-  background-color: rgba(255, 255, 255, 0.95);
-  color: #212529;
-  border: 1.5px solid #cbd3da;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  transition:
-    background-color 0.18s ease,
-    border-color 0.18s ease,
-    color 0.18s ease,
-    box-shadow 0.18s ease,
-    transform 0.15s ease;
-}
-
-button.quarto-color-scheme-toggle.top-right:hover {
-  border-color: #2780e3;
-  color: #2780e3;
-  box-shadow: 0 4px 14px rgba(39, 128, 227, 0.18);
-  transform: translateY(-1px);
-}
-
-button.quarto-color-scheme-toggle.top-right:focus-visible {
-  outline: 2px solid #2780e3;
-  outline-offset: 2px;
-}
-
-button.quarto-color-scheme-toggle.top-right .bi {
-  display: inline-flex;
-  align-items: center;
-}
-
-button.quarto-color-scheme-toggle.top-right .bi::before {
-  width: 1.05rem;
-  height: 1.05rem;
-  background-size: 1.05rem 1.05rem;
-}
-
-/* Light mode: moon icon + "Dark" label */
-body.quarto-light button.quarto-color-scheme-toggle.top-right .bi::before,
-button.quarto-color-scheme-toggle:not(.alternate).top-right .bi::before {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='%232780e3' viewBox='0 0 16 16'%3E%3Cpath d='M6 .278a.77.77 0 0 1 .08.858 7.2 7.2 0 0 0-.878 3.46c0 4.021 3.278 7.277 7.318 7.277q.792-.001 1.533-.16a.79.79 0 0 1 .81.316.73.73 0 0 1-.031.893A8.35 8.35 0 0 1 8.344 16C3.734 16 0 12.286 0 7.71 0 4.266 2.114 1.312 5.124.06A.75.75 0 0 1 6 .278'/%3E%3Cpath d='M10.794 3.148a.217.217 0 0 1 .412 0l.387 1.162c.173.518.579.924 1.097 1.097l1.162.387a.217.217 0 0 1 0 .412l-1.162.387a1.73 1.73 0 0 0-1.097 1.097l-.387 1.162a.217.217 0 0 1-.412 0l-.387-1.162A1.73 1.73 0 0 0 9.31 6.593l-1.162-.387a.217.217 0 0 1 0-.412l1.162-.387a1.73 1.73 0 0 0 1.097-1.097z'/%3E%3C/svg%3E");
-}
-
-button.quarto-color-scheme-toggle.top-right::after {
-  content: "Dark";
-}
-
-/* Dark mode: warm sun icon + "Light" label */
-body.quarto-dark button.quarto-color-scheme-toggle.top-right {
-  background-color: rgba(44, 48, 53, 0.95);
-  color: #f1f3f5;
-  border-color: #525860;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
-}
-
-body.quarto-dark button.quarto-color-scheme-toggle.top-right:hover {
-  border-color: #5ea3f2;
-  color: #ffffff;
-  box-shadow: 0 4px 16px rgba(94, 163, 242, 0.25);
-}
-
-body.quarto-dark button.quarto-color-scheme-toggle.top-right:focus-visible {
-  outline-color: #5ea3f2;
-}
-
-body.quarto-dark button.quarto-color-scheme-toggle.top-right .bi::before,
-button.quarto-color-scheme-toggle.alternate.top-right .bi::before {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='%23ffd43b' viewBox='0 0 16 16'%3E%3Cpath d='M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M8 0a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-1 0v-2A.5.5 0 0 1 8 0m0 13a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-1 0v-2A.5.5 0 0 1 8 13m8-5a.5.5 0 0 1-.5.5h-2a.5.5 0 0 1 0-1h2a.5.5 0 0 1 .5.5M3 8a.5.5 0 0 1-.5.5h-2a.5.5 0 0 1 0-1h2A.5.5 0 0 1 3 8m10.657-5.657a.5.5 0 0 1 0 .707l-1.414 1.415a.5.5 0 1 1-.707-.708l1.414-1.414a.5.5 0 0 1 .707 0m-9.193 9.193a.5.5 0 0 1 0 .707L3.05 13.657a.5.5 0 0 1-.707-.707l1.414-1.414a.5.5 0 0 1 .707 0m9.193 2.121a.5.5 0 0 1-.707 0l-1.414-1.414a.5.5 0 0 1 .707-.707l1.414 1.414a.5.5 0 0 1 0 .707M4.464 4.465a.5.5 0 0 1-.707 0L2.343 3.05a.5.5 0 1 1 .707-.707l1.414 1.414a.5.5 0 0 1 0 .708'/%3E%3C/svg%3E");
-}
-
-body.quarto-dark button.quarto-color-scheme-toggle.top-right::after,
-button.quarto-color-scheme-toggle.alternate.top-right::after {
-  content: "Light";
-}
-
-/* Keep the right-hand TOC clear of the fixed toggle pill on desktop */
-@media (min-width: 992px) {
-  #quarto-margin-sidebar {
-    padding-top: 3.25rem;
-  }
-}
-
-/* Prevent overlap with title/code-tools on smaller viewports */
-@media (max-width: 991.98px) {
-  button.quarto-color-scheme-toggle.top-right {
-    top: 0.75rem;
-    right: 0.75rem;
-    padding: 0.38rem 0.75rem;
-    font-size: 0.8rem;
-  }
-
-  #title-block-header {
-    padding-top: 2.5rem;
-  }
 }
