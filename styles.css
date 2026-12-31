@@ -21,6 +21,35 @@
   margin: 1rem 0 1.25rem 0;
 }
 
+body.quarto-dark .theorem,
+body.quarto-dark .lemma,
+body.quarto-dark .proposition,
+body.quarto-dark .corollary {
+  border-left-color: #5ea3f2;
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+body.quarto-dark .definition {
+  border-left-color: #00bc8c;
+}
+
+body.quarto-dark .proof {
+  border-left-color: #6c757d;
+}
+
 figure {
   margin: 1.5rem 0;
+}
+
+/* Keep figures responsive so they never trigger horizontal scrollbars */
+figure img,
+.cell-output-display img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Give white-canvas plots a clean edge in dark mode */
+body.quarto-dark figure img,
+body.quarto-dark .cell-output-display img {
+  border-radius: 6px;
 }

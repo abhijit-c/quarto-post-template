@@ -1,12 +1,14 @@
 """Example package for the Quarto technical post template."""
 
 from post.monte_carlo import (
+    batched_running_pi_estimates,
     estimate_pi,
     running_pi_estimates,
     sample_unit_square,
 )
 
 __all__ = [
+    "batched_running_pi_estimates",
     "estimate_pi",
     "running_pi_estimates",
     "sample_unit_square",

@@ -148,52 +148,97 @@ Label axes clearly, include a legend, write a self-contained caption with `#| fi
 :::
 
 ```{python}
-#| label: fig-mc-pi
-#| fig-cap: "**Left:** 2,000 uniform random darts in $[0, 1]^2$; the fraction inside the quarter-circle estimates $\\pi / 4$. **Right:** Running estimation error $|\\hat{\\pi}_n - \\pi|$ across sample sizes tracks the $O(n^{-1/2})$ theoretical RMSE predicted by @thm-mc-convergence."
+#| label: fig-mc-darts
+#| fig-cap: "2,000 uniform random darts in $[0, 1]^2$; the fraction inside the quarter-circle estimates $\\pi / 4$."
+#| fig-align: center
 #| code-fold: true
 
 import matplotlib.pyplot as plt
 import numpy as np
 
-from post import running_pi_estimates, sample_unit_square
+from post import sample_unit_square
 
-# Left panel data: 2,000 darts in the unit square
 x, y, inside = sample_unit_square(2_000, seed=42)
 theta = np.linspace(0.0, np.pi / 2, 200)
 
-# Right panel data: running error up to 100,000 samples (sampled on a log grid)
-n_max = 100_000
-estimates = running_pi_estimates(n_max, seed=42)
-ns = np.unique(np.geomspace(10, n_max, 250, dtype=int))
-abs_err = np.abs(estimates[ns - 1] - np.pi)
-rmse = np.sqrt(np.pi * (4.0 - np.pi) / ns)
-
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9.6, 4.0), dpi=150)
-
-ax1.scatter(x[inside], y[inside], s=7, alpha=0.65, color="#1f77b4", label="Inside")
-ax1.scatter(x[~inside], y[~inside], s=7, alpha=0.65, color="#d62728", label="Outside")
-ax1.plot(np.cos(theta), np.sin(theta), color="#222222", lw=1.8)
-ax1.set_aspect("equal")
-ax1.set_xlim(0, 1)
-ax1.set_ylim(0, 1)
-ax1.set_xlabel("$x$")
-ax1.set_ylabel("$y$")
-ax1.set_title(f"2,000 Samples ($\\hat{{\\pi}} = {4 * inside.mean():.3f}$)")
-ax1.legend(frameon=True, facecolor="white", loc="upper right", fontsize=8.5)
-
-ax2.loglog(ns, abs_err, color="#1f77b4", lw=1.6, label=r"Observed $|\hat{\pi}_n - \pi|$")
-ax2.loglog(ns, rmse, color="#d62728", lw=1.6, ls="--", label=r"Theoretical $\sqrt{\pi(4-\pi)/n}$")
-ax2.set_xlabel("Number of samples $n$")
-ax2.set_ylabel("Absolute error")
-ax2.set_title(r"Convergence Rate ($O(n^{-1/2})$)")
-ax2.legend(frameon=False, fontsize=8.5)
-ax2.grid(True, which="both", alpha=0.25)
+fig, ax = plt.subplots(figsize=(5.0, 4.8))
+ax.scatter(x[inside], y[inside], s=10, alpha=0.65, color="#1f77b4", label="Inside")
+ax.scatter(x[~inside], y[~inside], s=10, alpha=0.65, color="#d62728", label="Outside")
+ax.plot(np.cos(theta), np.sin(theta), color="#222222", lw=1.8)
+ax.set_aspect("equal")
+ax.set_xlim(0, 1)
+ax.set_ylim(0, 1)
+ax.set_xlabel("$x$")
+ax.set_ylabel("$y$")
+ax.set_title(f"2,000 Samples ($\\hat{{\\pi}} = {4 * inside.mean():.3f}$)")
+ax.legend(frameon=True, facecolor="white", loc="upper right", fontsize=9)
 
 fig.tight_layout()
 plt.show()
 ```
 
-As @fig-mc-pi confirms, the empirical error closely follows the theoretical $\sqrt{\pi(4 - \pi) / n}$ rate from @thm-mc-convergence. 
+Next, to verify the convergence rate from @thm-mc-convergence empirically without relying on a single lucky or unlucky random seed, we repeat the running estimation across 32 independent batches and compute the empirical RMSE with 95% confidence intervals (@fig-mc-convergence).
+
+```{python}
+#| label: fig-mc-convergence
+#| fig-cap: "Empirical RMSE of $\\hat{\\pi}_n$ across 32 independent batches (markers with 95% confidence intervals) closely tracks the theoretical $O(n^{-1/2})$ rate $\\sqrt{\\pi(4 - \\pi) / n}$ predicted by @thm-mc-convergence."
+#| fig-align: center
+#| code-fold: true
+
+import matplotlib.pyplot as plt
+import numpy as np
+
+from post import batched_running_pi_estimates
+
+n_batches = 32
+n_max = 100_000
+ns = np.unique(np.geomspace(10, n_max, 20, dtype=int))
+
+estimates = batched_running_pi_estimates(ns, n_batches=n_batches, seed=42)
+sq_err = (estimates - np.pi) ** 2
+
+mse = sq_err.mean(axis=0)
+se_mse = sq_err.std(axis=0, ddof=1) / np.sqrt(n_batches)
+emp_rmse = np.sqrt(mse)
+yerr_lo = emp_rmse - np.sqrt(np.maximum(mse - 1.96 * se_mse, 1e-12))
+yerr_hi = np.sqrt(mse + 1.96 * se_mse) - emp_rmse
+
+rmse_theory = np.sqrt(np.pi * (4.0 - np.pi) / ns)
+
+fig, ax = plt.subplots(figsize=(6.8, 4.2))
+ax.errorbar(
+    ns,
+    emp_rmse,
+    yerr=[yerr_lo, yerr_hi],
+    fmt="o-",
+    color="#1f77b4",
+    ms=4.5,
+    lw=1.5,
+    capsize=3,
+    elinewidth=1.1,
+    label=f"Empirical RMSE ({n_batches} batches, 95% CI)",
+)
+ax.loglog(
+    ns,
+    rmse_theory,
+    color="#d62728",
+    lw=1.8,
+    ls="--",
+    label=r"Theoretical $\sqrt{\pi(4-\pi)/n}$",
+)
+ax.set_xscale("log")
+ax.set_yscale("log")
+ax.set_xlabel("Number of samples $n$")
+ax.set_ylabel("Root-mean-square error")
+ax.set_title(r"Convergence Rate ($O(n^{-1/2})$)")
+ax.legend(frameon=False, fontsize=9)
+ax.grid(True, which="both", alpha=0.25)
+
+fig.tight_layout()
+plt.show()
+```
+
+As @fig-mc-darts and @fig-mc-convergence illustrate, the dartboard geometry yields an unbiased estimator whose empirical error closely follows the theoretical $\sqrt{\pi(4 - \pi) / n}$ rate from @thm-mc-convergence. 
 Because the error shrinks only as $n^{-1/2}$, gaining one additional decimal digit of precision requires $100\times$ more samples.
 This is a classic limitation that motivates variance-reduction methods [@owen2013monte]!
 
